@@ -8,3 +8,5 @@ const report = event => fetch('/api/landing', {
 }).catch(() => {});
 report('view');
 document.querySelector('#landing-cta').addEventListener('click', () => report('click'), { once: true });
+
+;(() => { const s=document.createElement('script'); s.src='/owner-info.js?v=1'; document.head.appendChild(s); })();
