@@ -17,7 +17,7 @@ module.exports=async function(req,res){
   }
   let city=clean(req.headers['x-vercel-ip-city']);try{city=decodeURIComponent(city)}catch{}
   const geo={country:clean(req.headers['x-vercel-ip-country']),region:clean(req.headers['x-vercel-ip-country-region']),city:city.slice(0,160)};
-  const payload=JSON.stringify({id:body.id,load:body.load,event:body.event,path:body.path,origin,variant:clean(body.variant),campaign,referrer:clean(body.referrer),geo,health:body.health});
+  const payload=JSON.stringify({id:body.id,load:body.load,event:body.event,path:body.path,origin,variant:clean(body.variant),campaign,referrer:clean(body.referrer),geo,user_agent:typeof req.headers['user-agent']==='string'?req.headers['user-agent'].replace(/[\x00-\x1f\x7f]/g,'').slice(0,512):'',diagnostics:body.diagnostics,health:body.health});
   if(Buffer.byteLength(payload)>4096)return res.status(413).end();
   const upstream=await fetch(getConfig().backend+'/api/traffic',{method:'POST',headers:{'Content-Type':'application/json','X-CF-Proxy-Key':key},body:payload,signal:AbortSignal.timeout(10000)});
   return res.status(upstream.ok?204:upstream.status).end();
