@@ -4,4 +4,6 @@
  if(['login','register','forgot-password'].includes((location.pathname.split('/').pop()||'').replace('.html',''))){const panel=document.querySelector('.auth-panel');if(panel){const links=document.createElement('p');links.className='auth-legal-links';links.innerHTML='<a href="terms.html">Условия использования</a> · <a href="privacy.html">Политика конфиденциальности</a>';panel.append(links)}}
 })();
 
-;(() => { const s=document.createElement('script'); s.src='/owner-info.js?v=1'; document.head.appendChild(s); })();
+;(() => {const s=document.createElement('script');s.src='/owner-info.js?v=1';document.head.appendChild(s)})();
+
+;(() => {const s=document.createElement('script');s.src='/traffic-notices.js?v=2';document.head.appendChild(s)})();
