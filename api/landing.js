@@ -1,6 +1,6 @@
 const { readFileSync } = require('node:fs');
 const { join } = require('node:path');
-const { randomInt } = require('node:crypto');
+const { randomInt, randomUUID } = require('node:crypto');
 const { getConfig } = require('../lib/runtime-config.cjs');
 
 async function request(method, data) {
@@ -49,12 +49,36 @@ module.exports = async function handler(req, res) {
     const mode = await activeMode();
     const variant = mode === 'ab' ? randomInt(1, 3) : Number(mode);
     const bucket = mode === 'ab' ? 'ab' : 'fixed';
-    if (bucket === 'fixed') res.setHeader('Cache-Control', 'public, max-age=0, s-maxage=10');
+    // Each response has a distinct load ID; never share personalized correlation markup via CDN.
+    res.setHeader('Cache-Control', 'private, no-store');
     res.setHeader('X-Landing-Variant', String(variant));
     const html = pageHTML(variant).replace('data-bucket="fixed"', `data-bucket="${bucket}"`);
     const target = process.env.WEBINAR_TELEGRAM_URL;
     if (target && !/^https:\/\/t\.me\/[A-Za-z0-9_+/-]+$/.test(target)) return res.status(503).send('Invalid WEBINAR_TELEGRAM_URL');
-    const output = html.replaceAll('https://t.me/cryptofork_webinar', target || 'https://t.me/your_webinar');
+    let output = html.replaceAll('https://t.me/cryptofork_webinar', target || 'https://t.me/your_webinar');
+    const load=randomUUID();
+    const host=String(req.headers.host||'').toLowerCase();
+    const allowed=new Set(['cryptofork.net','www.cryptofork.net','cryptofork.club','www.cryptofork.club']);
+    const clean=v=>typeof v==='string'?v.replace(/[\x00-\x1f\x7f]/g,'').slice(0,160):'';
+    // Values are sent to the collector, never interpolated into page HTML.
+    let received='failed';
+    if(allowed.has(host)&&process.env.ANALYTICS_PROXY_SECRET){
+      try{
+        const url=new URL(req.url,'https://'+host),campaign={};
+        for(const k of ['utm_source','utm_medium','utm_campaign','utm_content','utm_term','utm_placement'])campaign[k]=clean(url.searchParams.get(k));
+        let referrer='';try{referrer=new URL(req.headers.referer).hostname}catch{}
+        let city=clean(req.headers['x-vercel-ip-city']);try{city=decodeURIComponent(city)}catch{}
+        const payload={id:randomUUID(),load,event:'server_request',origin:'https://'+host,path:'/',variant:String(variant),campaign,referrer,
+          geo:{country:clean(req.headers['x-vercel-ip-country']),region:clean(req.headers['x-vercel-ip-country-region']),city:city.slice(0,160)},
+          user_agent:String(req.headers['user-agent']||'').replace(/[\x00-\x1f\x7f]/g,'').slice(0,512),proxy_version:'audit-3',
+          request_method:req.method,sec_fetch_dest:clean(req.headers['sec-fetch-dest']),sec_fetch_mode:clean(req.headers['sec-fetch-mode'])};
+        const response=await fetch(getConfig().backend+'/api/traffic',{method:'POST',headers:{'Content-Type':'application/json','X-CF-Proxy-Key':process.env.ANALYTICS_PROXY_SECRET},body:JSON.stringify(payload),signal:AbortSignal.timeout(800)});
+        if(response.ok)received='recorded';
+      }catch{ /* Logging failure must not block the public page. */ }
+    }
+    res.setHeader('X-CF-Traffic-Log',received);
+    res.setHeader('X-CF-Telemetry-Version','audit-3');
+    output=output.replace('</head>','<meta name="cf-load-id" content="'+load+'"><script defer src="/traffic-notices.js?v=audit-3"></script></head>');
     res.setHeader('Content-Type', 'text/html; charset=utf-8');
     return req.method === 'HEAD' ? res.status(200).end() : res.status(200).send(output);
   }
