@@ -1,12 +1,13 @@
 (() => {
  'use strict';
- if(window.__cfTrafficNotices || !crypto.randomUUID)return;
- window.__cfTrafficNotices=true;
+ if(window.__cfTrafficAudit || !crypto.randomUUID)return;
+ window.__cfTrafficAudit=true;window.__cfTrafficNotices=true;
  // Identifiers exist only in memory for this document load. No cookies or browser storage.
- const load=crypto.randomUUID(), sent=new Set();
+ const supplied=document.querySelector('meta[name="cf-load-id"]')?.content;
+ const load=/^[0-9a-f-]{36}$/i.test(supplied||'')?supplied:crypto.randomUUID(), sent=new Set();
  const query=new URLSearchParams(location.search);
  const campaign={};
- for(const name of ['utm_source','utm_medium','utm_campaign','utm_content','utm_term']){
+ for(const name of ['utm_source','utm_medium','utm_campaign','utm_content','utm_term','utm_placement']){
   const value=query.get(name);if(value)campaign[name]=value.replace(/[\x00-\x1f\x7f]/g,'').slice(0,160);
  }
  let referrer='';try{referrer=new URL(document.referrer).hostname}catch{}
@@ -17,13 +18,13 @@
  function tick(){const now=performance.now();if(wasVisible)visibleMs+=Math.min(now-lastTick,2000);lastTick=now;wasVisible=document.visibilityState==='visible'}
  setInterval(tick,1000);
  document.addEventListener('visibilitychange',tick);
- for(const name of ['pointerdown','keydown','touchstart'])document.addEventListener(name,e=>{if(e.isTrusted)interactions=Math.min(10000,interactions+1)},{passive:true,capture:true});
- document.addEventListener('scroll',()=>{const available=document.documentElement.scrollHeight-innerHeight;if(available>0)maxScroll=Math.max(maxScroll,Math.min(100,Math.round(scrollY/available*100)))},{passive:true});
+ for(const name of ['pointerdown','keydown','touchstart'])document.addEventListener(name,e=>{if(e.isTrusted){interactions=Math.min(10000,interactions+1);report('engaged')}},{passive:true,capture:true});
+ document.addEventListener('scroll',()=>{const available=document.documentElement.scrollHeight-innerHeight;if(available>0)maxScroll=Math.max(maxScroll,Math.min(100,Math.round(scrollY/available*100)));if(maxScroll>=10)report('scroll')},{passive:true});
  window.addEventListener('error',e=>{if(e.target instanceof Element)resourceErrors=Math.min(1000,resourceErrors+1);else jsErrors=Math.min(1000,jsErrors+1)},true);
  window.addEventListener('unhandledrejection',()=>{jsErrors=Math.min(1000,jsErrors+1)});
  function diagnostics(){
   tick();const n=performance.getEntriesByType('navigation')[0];
-  return {client_time:new Date().toISOString(),started_at:new Date(startedAt).toISOString(),
+  return {telemetry_version:'audit-3',client_time:new Date().toISOString(),started_at:new Date(startedAt).toISOString(),
    webdriver:navigator.webdriver===true,language:(navigator.language||'').slice(0,40),
    visibility:document.visibilityState,elapsed_ms:Math.min(86400000,Date.now()-startedAt),visible_ms:Math.min(86400000,Math.round(visibleMs)),
    interactions,max_scroll:maxScroll,js_errors:jsErrors,resource_errors:resourceErrors,
@@ -61,7 +62,9 @@
    const text=title&&title.textContent.trim().length>=10&&visible(title)?'ok':'pending';
    const styles=[...document.querySelectorAll('link[rel="stylesheet"]')];
    const css=styles.length&&styles.every(el=>!!el.sheet)?'ok':'pending';
-   const picture=!image?'pending':image.complete?(image.naturalWidth>0&&visible(image)?'ok':'error'):'pending';
+   // Hidden or zero-size elements are not failed network requests.
+   const age=Date.now()-started;
+   const picture=!image?'pending':image.complete&&image.naturalWidth>0?(visible(image)?'ok':'pending'):image.complete&&!!image.currentSrc&&age>=1000?'error':'pending';
    const commentError=[...document.querySelectorAll('.comment-publish-status')].some(el=>el.textContent.includes('Не удалось загрузить комментарии'));
    const commentStatus=commentError?'error':comments;
    const elapsed=Date.now()-started;
