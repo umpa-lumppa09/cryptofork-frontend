@@ -11,15 +11,34 @@
  }
  let referrer='';try{referrer=new URL(document.referrer).hostname}catch{}
  function variant(){return document.body.dataset.variant|| (document.querySelector('.published-story')?'2':document.querySelector('#landing-cta')?'1':'portal')}
+ const startedAt=Date.now();
+ let visibleMs=0,lastTick=performance.now(),wasVisible=document.visibilityState==='visible';
+ let interactions=0,maxScroll=0,jsErrors=0,resourceErrors=0;
+ function tick(){const now=performance.now();if(wasVisible)visibleMs+=Math.min(now-lastTick,2000);lastTick=now;wasVisible=document.visibilityState==='visible'}
+ setInterval(tick,1000);
+ document.addEventListener('visibilitychange',tick);
+ for(const name of ['pointerdown','keydown','touchstart'])document.addEventListener(name,e=>{if(e.isTrusted)interactions=Math.min(10000,interactions+1)},{passive:true,capture:true});
+ document.addEventListener('scroll',()=>{const available=document.documentElement.scrollHeight-innerHeight;if(available>0)maxScroll=Math.max(maxScroll,Math.min(100,Math.round(scrollY/available*100)))},{passive:true});
+ window.addEventListener('error',e=>{if(e.target instanceof Element)resourceErrors=Math.min(1000,resourceErrors+1);else jsErrors=Math.min(1000,jsErrors+1)},true);
+ window.addEventListener('unhandledrejection',()=>{jsErrors=Math.min(1000,jsErrors+1)});
+ function diagnostics(){
+  tick();const n=performance.getEntriesByType('navigation')[0];
+  return {client_time:new Date().toISOString(),started_at:new Date(startedAt).toISOString(),
+   webdriver:navigator.webdriver===true,language:(navigator.language||'').slice(0,40),
+   visibility:document.visibilityState,elapsed_ms:Math.min(86400000,Date.now()-startedAt),visible_ms:Math.min(86400000,Math.round(visibleMs)),
+   interactions,max_scroll:maxScroll,js_errors:jsErrors,resource_errors:resourceErrors,
+   ttfb_ms:n?Math.round(n.responseStart):0,dom_ms:n?Math.round(n.domContentLoadedEventEnd):0,load_ms:n?Math.round(n.loadEventEnd):0};
+ }
  function report(event,health){
   if(sent.has(event))return;sent.add(event);
-  const payload=JSON.stringify({id:crypto.randomUUID(),load,event,path:location.pathname,variant:variant(),campaign,referrer,health});
+  const payload=JSON.stringify({id:crypto.randomUUID(),load,event,path:location.pathname,variant:variant(),campaign,referrer,health,diagnostics:diagnostics()});
   async function send(retry){
    try{const r=await fetch('/api/traffic',{method:'POST',credentials:'omit',referrerPolicy:'no-referrer',headers:{'Content-Type':'application/json'},body:payload,keepalive:true});if(!r.ok)throw Error();}
    catch{if(retry)setTimeout(()=>send(false),3000)}
   }
   send(true);
  }
+ window.addEventListener('pagehide',()=>report('page_exit'));
  report('view');
 
  function startHealthCheck(){
