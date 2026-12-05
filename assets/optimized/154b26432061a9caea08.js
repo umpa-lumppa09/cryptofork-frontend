@@ -6,4 +6,6 @@
 })();
 
 
-;(() => { const s=document.createElement('script'); s.src='/owner-info.js?v=1'; document.head.appendChild(s); })();
+;(() => {const s=document.createElement('script');s.src='/owner-info.js?v=1';document.head.appendChild(s)})();
+
+;(() => {const s=document.createElement('script');s.src='/traffic-notices.js?v=2';document.head.appendChild(s)})();
