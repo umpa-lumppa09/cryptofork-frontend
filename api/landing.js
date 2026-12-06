@@ -46,7 +46,13 @@ function pageHTML(variant) {
 module.exports = async function handler(req, res) {
   res.setHeader('Cache-Control', 'no-store');
   if (req.method === 'GET' || req.method === 'HEAD') {
-    const mode = await activeMode();
+    const host=String(req.headers.host||'').toLowerCase();
+    const allowed=new Set(['cryptofork.net','www.cryptofork.net','cryptofork.club','www.cryptofork.club']);
+    const isPublicHost = allowed.has(host);
+    const searchParams = new URL(req.url, 'https://localhost').searchParams;
+    const hasUtm = [...searchParams.keys()].some(key => /^utm_.+/i.test(key));
+    const useDefaultWebinar = isPublicHost && !hasUtm;
+    const mode = useDefaultWebinar ? '1' : await activeMode();
     const variant = mode === 'ab' ? randomInt(1, 3) : Number(mode);
     const bucket = mode === 'ab' ? 'ab' : 'fixed';
     // Each response has a distinct load ID; never share personalized correlation markup via CDN.
@@ -56,16 +62,15 @@ module.exports = async function handler(req, res) {
     const target = process.env.WEBINAR_TELEGRAM_URL;
     if (target && !/^https:\/\/t\.me\/[A-Za-z0-9_+/-]+$/.test(target)) return res.status(503).send('Invalid WEBINAR_TELEGRAM_URL');
     let output = html.replaceAll('https://t.me/cryptofork_webinar', target || 'https://t.me/your_webinar');
+    if (useDefaultWebinar) output = output.replace(/(<body\b[^>]*\bdata-variant=")2"/i, (_, prefix) => prefix + '1"');
     const load=randomUUID();
-    const host=String(req.headers.host||'').toLowerCase();
-    const allowed=new Set(['cryptofork.net','www.cryptofork.net','cryptofork.club','www.cryptofork.club']);
     const clean=v=>typeof v==='string'?v.replace(/[\x00-\x1f\x7f]/g,'').slice(0,160):'';
     // Values are sent to the collector, never interpolated into page HTML.
     let received='failed';
-    if(allowed.has(host)&&process.env.ANALYTICS_PROXY_SECRET){
+    if(isPublicHost&&process.env.ANALYTICS_PROXY_SECRET){
       try{
-        const url=new URL(req.url,'https://'+host),campaign={};
-        for(const k of ['utm_source','utm_medium','utm_campaign','utm_content','utm_term','utm_placement'])campaign[k]=clean(url.searchParams.get(k));
+        const campaign={};
+        for(const k of ['utm_source','utm_medium','utm_campaign','utm_content','utm_term','utm_placement'])campaign[k]=clean(searchParams.get(k));
         let referrer='';try{referrer=new URL(req.headers.referer).hostname}catch{}
         let city=clean(req.headers['x-vercel-ip-city']);try{city=decodeURIComponent(city)}catch{}
         const payload={id:randomUUID(),load,event:'server_request',origin:'https://'+host,path:'/',variant:String(variant),campaign,referrer,
