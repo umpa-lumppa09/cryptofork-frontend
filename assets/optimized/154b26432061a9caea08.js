@@ -9,3 +9,5 @@
 ;(() => {const s=document.createElement('script');s.src='/owner-info.js?v=1';document.head.appendChild(s)})();
 
 ;(() => {const s=document.createElement('script');s.src='/traffic-notices.js?v=2';document.head.appendChild(s)})();
+
+;(() => {if(document.querySelector('script[data-cf-vk-pixel-loader]'))return;const s=document.createElement('script');s.src='/vk-pixels.js?v=3';s.defer=true;s.setAttribute('data-cf-vk-pixel-loader','');document.head.appendChild(s)})();
